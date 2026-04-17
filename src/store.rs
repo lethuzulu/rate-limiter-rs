@@ -1,53 +1,68 @@
+use std::collections::HashMap;
+use std::sync::{Mutex, RwLock};
 use std::time::Instant;
-
-use dashmap::DashMap;
 
 use crate::types::{Bucket, ClientId};
 
-/// In-memory store for token buckets.
-///
-/// Uses `DashMap` -- a lock-free concurrent hashmap -- so individual bucket
-/// entries can be read and written without locking the entire map.
-/// Each `Bucket` inside the map is protected by its own `Mutex` so the
-/// check-and-decrement inside `allow()` is atomic per client.
 pub struct Store {
-    buckets: DashMap<ClientId, Bucket>,
+    buckets: RwLock<HashMap<ClientId, Mutex<Bucket>>>,
 }
 
 impl Store {
     pub fn new() -> Self {
         Self {
-            buckets: DashMap::new(),
+            buckets: RwLock::new(HashMap::new()),
         }
     }
 
-    /// Returns the bucket for a client, inserting a full one if absent.
-    pub fn get_or_insert(&self, client_id: ClientId, capacity: f64) -> dashmap::mapref::one::RefMut<ClientId, Bucket> {
-        self.buckets.entry(client_id).or_insert_with(|| Bucket {
-            tokens: capacity,
-            capacity,
-            last_refill: Instant::now(),
-        })
+    pub fn get_or_insert(&self, client_id: ClientId, capacity: f64) {
+        {
+            let read = self.buckets.read().unwrap();
+            if read.contains_key(&client_id) {
+                return;
+            }
+        }
+        let mut write = self.buckets.write().unwrap();
+        write.entry(client_id).or_insert_with(|| {
+            Mutex::new(Bucket {
+                tokens: capacity,
+                capacity,
+                last_refill: Instant::now(),
+            })
+        });
     }
 
-    /// Removes buckets that have not been accessed since `ttl` seconds ago.
+    pub fn with_bucket<F, R>(&self, client_id: &ClientId, f: F) -> Option<R>
+    where
+        F: FnOnce(&mut Bucket) -> R,
+    {
+        let read = self.buckets.read().unwrap();
+        let mutex = read.get(client_id)?;
+        let mut bucket = mutex.lock().unwrap();
+        Some(f(&mut bucket))
+    }
+
+    pub fn for_each_bucket<F>(&self, mut f: F)
+    where
+        F: FnMut(&mut Bucket),
+    {
+        let read = self.buckets.read().unwrap();
+        for mutex in read.values() {
+            let mut bucket = mutex.lock().unwrap();
+            f(&mut bucket);
+        }
+    }
+
     pub fn remove_inactive(&self, ttl_secs: u64) {
-        self.buckets.retain(|_, bucket| {
+        let mut write = self.buckets.write().unwrap();
+        write.retain(|_, mutex| {
+            let bucket = mutex.lock().unwrap();
             bucket.last_refill.elapsed().as_secs() < ttl_secs
         });
     }
 
     pub fn len(&self) -> usize {
-        self.buckets.len()
-    }
-
-    /// Calls `f` for every bucket entry, replacing the value with the return of `f`.
-    /// Used by the refill task to update tokens across all buckets.
-    pub fn alter_all<F>(&self, f: F)
-    where
-        F: FnMut(&ClientId, Bucket) -> Bucket,
-    {
-        self.buckets.alter_all(f);
+        self.buckets.read().unwrap().len()
     }
 }
 
@@ -56,3 +71,4 @@ impl Default for Store {
         Self::new()
     }
 }
+
