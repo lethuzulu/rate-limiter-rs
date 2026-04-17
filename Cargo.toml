@@ -7,6 +7,10 @@ edition = "2021"
 name = "rate-limiter-rs"
 path = "src/main.rs"
 
+[lib]
+name = "rate_limiter_rs"
+path = "src/lib.rs"
+
 [dependencies]
 axum = { version = "0.7", features = ["macros"] }
 tokio = { version = "1", features = ["full"] }

@@ -1,10 +1,3 @@
-mod error;
-mod limiter;
-mod middleware;
-mod store;
-mod tasks;
-mod types;
-
 use std::net::SocketAddr;
 
 use axum::{middleware as axum_middleware, routing::get, Router};
@@ -12,10 +5,10 @@ use tokio::signal;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
-use crate::limiter::RateLimiter;
-use crate::middleware::rate_limit_middleware;
-use crate::tasks::{spawn_cleanup_task, spawn_refill_task};
-use crate::types::RateLimiterConfig;
+use rate_limiter_rs::limiter::RateLimiter;
+use rate_limiter_rs::middleware::rate_limit_middleware;
+use rate_limiter_rs::tasks::{spawn_cleanup_task, spawn_refill_task};
+use rate_limiter_rs::types::RateLimiterConfig;
 
 #[tokio::main]
 async fn main() {
