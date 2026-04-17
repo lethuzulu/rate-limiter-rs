@@ -40,6 +40,15 @@ impl Store {
     pub fn len(&self) -> usize {
         self.buckets.len()
     }
+
+    /// Calls `f` for every bucket entry, replacing the value with the return of `f`.
+    /// Used by the refill task to update tokens across all buckets.
+    pub fn alter_all<F>(&self, f: F)
+    where
+        F: FnMut(&ClientId, Bucket) -> Bucket,
+    {
+        self.buckets.alter_all(f);
+    }
 }
 
 impl Default for Store {

@@ -50,7 +50,7 @@ impl RateLimiter {
     /// been touched for 5 seconds gets 5 * refill_rate tokens added at once.
     pub fn refill_all(&self) {
         let refill_rate = self.config.refill_rate;
-        self.store.buckets.alter_all(|_, mut bucket| {
+        self.store.alter_all(|_, mut bucket| {
             let elapsed = bucket.last_refill.elapsed().as_secs_f64();
             let tokens_to_add = elapsed * refill_rate;
             bucket.tokens = (bucket.tokens + tokens_to_add).min(bucket.capacity);
